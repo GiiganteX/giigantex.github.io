@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0E0E0E">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="CRM">
+<title>CRM</title>
+<style>
+html,body{margin:0;height:100%;background:#0E0E0E;overflow:hidden}
+iframe{position:fixed;top:0;left:0;width:100%;height:100%;border:0;display:block;background:#0E0E0E}
+#vazio{display:none;font:15px/1.5 system-ui,sans-serif;color:#ccc;padding:40px 24px;text-align:center}
+</style>
+</head>
+<body>
+<iframe id="app" title="CRM" referrerpolicy="no-referrer" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+<div id="vazio">Link incompleto. Peça o link de acesso de novo.</div>
+<script>
+(function () {
+  var EXEC = 'https://script.google.com/macros/s/AKfycbxUZfDIjf9UYpXlv0iAWv_S2pX3vtPOEAYcTZRKMa-YYq5tRJpb5RTlGoMc4-Gmg73i/exec';
+  var app = document.getElementById('app');
+  if (!location.search) { app.style.display = 'none'; document.getElementById('vazio').style.display = 'block'; return; }
+  app.src = EXEC + location.search;
+})();
+</script>
+</body>
+</html>
