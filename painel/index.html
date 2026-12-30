@@ -18,7 +18,7 @@ iframe{position:fixed;top:0;left:0;width:100%;height:100%;border:0;display:block
 </style>
 </head>
 <body>
-<iframe id="app" title="Painel" referrerpolicy="no-referrer" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+<iframe id="app" title="Painel" referrerpolicy="no-referrer" allow="clipboard-read; clipboard-write; fullscreen; autoplay"></iframe>
 <div id="vazio">Link incompleto. Peça o link de acesso de novo.</div>
 <script>
 (function () {
@@ -26,6 +26,93 @@ iframe{position:fixed;top:0;left:0;width:100%;height:100%;border:0;display:block
   var app = document.getElementById('app');
   if (!location.search) { app.style.display = 'none'; document.getElementById('vazio').style.display = 'block'; return; }
   app.src = EXEC + location.search;
+})();
+
+/* Voz do Jarvis: o painel roda dentro de frames do Google sem acesso ao microfone.
+   Esta página reconhece a fala (pt-BR) e manda o texto para o painel por postMessage. */
+(function () {
+  var R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var WAKE = /(?:\b(?:ei|hei|hey|oi|ô|e aí)\b[\s,]*)?\b(?:jarvis|jarves|jarbas|jarvys|járvis|jervis|djarvis)\b[\s,.!?]*/i;
+  var alvo = null, origem = '', rec = null, modo = '', ligado = false, pausado = false, esperando = false;
+  var timer = null, inicio = 0, falhas = 0, teveResultado = false;
+
+  function okOrigem(o) { return /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(o); }
+  function manda(m) { if (!alvo) return; m.jv = 'jarvis-moldura'; try { alvo.postMessage(m, origem); } catch (x) {} }
+
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.jv !== 'jarvis' || !okOrigem(e.origin)) return;
+    alvo = e.source; origem = e.origin;
+    if (d.cmd === 'suporte') manda({ tipo: 'suporte', ok: !!R });
+    else if (d.cmd === 'ouvir') iniciar('pergunta');
+    else if (d.cmd === 'maosLivres') { ligado = !!d.on; pausado = false; if (ligado) iniciar('wake'); else parar(); }
+    else if (d.cmd === 'parar') { parar(); if (ligado) setTimeout(function () { iniciar('wake'); }, 500); }
+    else if (d.cmd === 'pausa') { pausado = true; esperando = false; parar(); }
+    else if (d.cmd === 'retoma') { pausado = false; if (ligado) setTimeout(function () { iniciar('wake'); }, 400); }
+  });
+
+  function parar() {
+    clearTimeout(timer);
+    if (rec) { rec.onend = null; rec.onresult = null; rec.onerror = null; try { rec.abort(); } catch (x) {} rec = null; }
+  }
+
+  function enviar(t) {
+    t = String(t || '').replace(WAKE, ' ').replace(/\s+/g, ' ').trim();
+    esperando = false; clearTimeout(timer);
+    manda({ tipo: 'final', texto: t });
+    if (modo === 'pergunta') {
+      parar();
+      if (ligado && !pausado) setTimeout(function () { iniciar('wake'); }, 600);
+    }
+  }
+
+  function armar() {
+    clearTimeout(timer);
+    timer = setTimeout(function () { if (esperando) { esperando = false; manda({ tipo: 'ouvindo', on: false }); } }, 9000);
+  }
+
+  function iniciar(m) {
+    if (!R) { manda({ tipo: 'erro', erro: 'sem-suporte' }); return; }
+    if (m === 'wake' && pausado) return;
+    parar();
+    modo = m; esperando = false; teveResultado = false; inicio = Date.now();
+    rec = new R();
+    rec.lang = 'pt-BR';
+    rec.interimResults = true;
+    rec.continuous = (m === 'wake');
+    rec.maxAlternatives = 1;
+    rec.onresult = function (ev) {
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        var r = ev.results[i], t = r[0].transcript || '';
+        teveResultado = true;
+        if (modo === 'pergunta') {
+          if (r.isFinal) enviar(t); else manda({ tipo: 'parcial', texto: t });
+          continue;
+        }
+        var w = t.match(WAKE);
+        if (!esperando && !w) continue;
+        if (!esperando && w) { esperando = true; manda({ tipo: 'acordou' }); armar(); }
+        var resto = w ? t.slice(w.index + w[0].length).trim() : t.trim();
+        if (!r.isFinal) { if (resto) manda({ tipo: 'parcial', texto: resto }); continue; }
+        if (resto.split(/\s+/).filter(Boolean).length >= 2) enviar(resto);
+      }
+    };
+    rec.onerror = function (ev) {
+      var e = ev && ev.error;
+      if (e === 'not-allowed' || e === 'service-not-allowed') { ligado = false; manda({ tipo: 'erro', erro: 'mic' }); parar(); }
+      else if (e === 'network') manda({ tipo: 'erro', erro: 'rede' });
+    };
+    rec.onend = function () {
+      var curto = Date.now() - inicio < 1500;
+      rec = null;
+      if (modo === 'pergunta') { if (!teveResultado) manda({ tipo: 'final', texto: '' }); if (ligado && !pausado) setTimeout(function () { iniciar('wake'); }, 500); return; }
+      if (!ligado || pausado) return;
+      falhas = curto ? falhas + 1 : 0;
+      if (falhas >= 6) { ligado = false; falhas = 0; manda({ tipo: 'erro', erro: 'mic' }); return; }
+      setTimeout(function () { iniciar('wake'); }, curto ? 1200 : 250);
+    };
+    try { rec.start(); } catch (x) { setTimeout(function () { if (ligado && !pausado) iniciar(modo || 'wake'); }, 800); }
+  }
 })();
 </script>
 </body>
